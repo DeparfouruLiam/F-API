@@ -7,16 +7,34 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
 
+
+
 from database import create_db_and_tables
 from routes import account_routes, user_routes, transaction_routes, beneficiary_routes, database_routes
 
+from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI(title="Gooning Factory API")
+
+origins = [
+    "http://localhost:3000",
+    "http://localhost:5173",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.on_event("startup")
 def on_startup():
     create_db_and_tables()
 
-
+@app.get("/goofy")
+def goofy():
+    return {"message": "AAAAAAAAAAAA"}
 
 
 

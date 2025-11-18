@@ -30,6 +30,7 @@ security = HTTPBearer()
 class CreateUser(BaseModel):
     username: str
     password: str
+
 class CreateAccount(BaseModel):
     iban: str
 
@@ -46,7 +47,9 @@ def get_user(
 def generate_token(user: CreateUser):
     return jwt.encode(user.dict(), secret_key, algorithm=algorithm)
 
-
+@router.get("/test")
+def test():
+    me()
 @router.post("/register")
 def register_user(body: CreateUser,body_account:CreateAccount, session = Depends(get_session)) -> str:
     user = session.query(User).filter_by(username=body.username).first()
@@ -62,6 +65,7 @@ def register_user(body: CreateUser,body_account:CreateAccount, session = Depends
     session.refresh(account)
     login(CreateUser(username=body.username, password=body.password),session)
     return "Account created"
+
 @router.post("/login")
 def login(user: CreateUser, session = Depends(get_session)):
     current_user = session.query(User).filter_by(username=user.username).first()
@@ -75,19 +79,27 @@ def login(user: CreateUser, session = Depends(get_session)):
     update_account_id(main_account.id)
     update_amount(main_account.amount)
 
+    update_current_id(current_user.id)
+    update_current_name(current_user.username)
+
     return {"token": generate_token(user)}
 
 @router.get("/meme")
 def me(user=Depends(get_user)):
     return user
+
+
+
 @router.get("/current_user")
-def get_my_user():
-    return {"ID": getCurrentUserId(),"username": getCurrentUserName()}
+def get_my_user(user=Depends(get_user), session = Depends(get_session)):
+    user_id = session.query(User).filter_by(username=user["username"]).first().id
+    return {"ID": user_id,"username": user["username"]}
 
 @router.get("/get_all_accounts")
-def get_all_accounts(session = Depends(get_session)):
+def get_all_accounts(user=Depends(get_user), session = Depends(get_session)):
     ibans = ""
-    all_accounts = session.query(Account).filter_by(user_id=getCurrentUserId()).all()
+    user_id = session.query(User).filter_by(username=user["username"]).first().id
+    all_accounts = session.query(Account).filter_by(user_id=user_id).all()
     for x in all_accounts:
         ibans += x.iban+" : "+str(x.amount)+" zennys ; "
     return {"All your accounts are": ibans}
@@ -97,13 +109,14 @@ class CreateBeneficiary(BaseModel):
     iban: str
 
 @router.post("/add_beneficiary", response_model=CreateBeneficiary)
-def add_Beneficiary(body: CreateBeneficiary, session = Depends(get_session)) -> Beneficiary | None:
+def add_Beneficiary(body: CreateBeneficiary, user=Depends(get_user), session = Depends(get_session)) -> Beneficiary | None:
+    user_id = session.query(User).filter_by(username=user["username"]).first().id
     if not session.query(Account).filter_by(iban=body.iban).first() is None: #chercher avec bdd
         #for bene in get_current_user().get_beneficiaries():
             #if bene.get_iban() == iban:
                 #return "Beneficiary already exists"
 
-        beneficiary = Beneficiary(username=body.username, iban=body.iban, user_id=getCurrentUserId())
+        beneficiary = Beneficiary(username=body.username, iban=body.iban, user_id=user_id)
         session.add(beneficiary)
         session.commit()
         session.refresh(beneficiary)
@@ -114,22 +127,23 @@ def add_Beneficiary(body: CreateBeneficiary, session = Depends(get_session)) -> 
     return None
 
 
-@router.post("/create_account", response_model=CreateAccount)
-def create_account(body: CreateAccount, session = Depends(get_session)) -> Account:
-    if getCurrentUserId() == 0:
-        raise HTTPException(status_code=404, detail="User not connected")
-    account = Account(amount=100, iban=body.iban, user_id=getCurrentUserId())
-    session.add(account)
-    session.commit()
-    session.refresh(account)
-    return account
+# @router.post("/create_account", response_model=CreateAccount)
+# def create_account(body: CreateAccount, user=Depends(get_user), session = Depends(get_session)) -> Account:
+#     user_id = session.query(User).filter_by(username=user["username"]).first().id
+#     if user_id == 0:
+#         raise HTTPException(status_code=404, detail="User not connected")
+#     account = Account(amount=100, iban=body.iban, user_id=user_id)
+#     session.add(account)
+#     session.commit()
+#     session.refresh(account)
+#     return account
 
 
 @router.get("/showBeneficiary")
-def show_Beneficiary(session = Depends(get_session), response_model=CreateAccount):
-    #return get_current_user().get_beneficiaries()
+def show_Beneficiary(user=Depends(get_user), session = Depends(get_session), response_model=CreateAccount):
+    user_id = session.query(User).filter_by(username=user["username"]).first().id
     beneficiaries = ""
-    all_beneficiaries = session.query(Beneficiary).filter_by(user_id=getCurrentUserId()).all()
+    all_beneficiaries = session.query(Beneficiary).filter_by(user_id=user_id).all()
     for x in all_beneficiaries:
         #user_name = session.query(User).filter_by(id=x.user_id).first().username
         beneficiaries += x.iban + ", id : " + str(x.id) + ", " + "User : " + x.username + "; "+"Datetime "+ str(x.created_at)

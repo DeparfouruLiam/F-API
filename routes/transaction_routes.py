@@ -47,15 +47,11 @@ def check_flag_later(id_transaction:int , session = Depends(get_session)):
     time.sleep(5)
     print(id_transaction)
     transaction = session.query(Transaction).filter_by(id=id_transaction).first()
-    # for trs in get_current_account().get_transactions():
-    #     if trs.id == id:
     if not transaction.cancelled :
         session.query(Account).filter_by(iban=transaction.ibanSender).first().amount -= transaction.amount
         session.query(Account).filter_by(iban=transaction.ibanReceiver).first().amount += transaction.amount
         session.commit()
         session.refresh(transaction)
-        # account_from_iban(trs.ibanSender).take_amount( int(trs.amount) )
-        # account_from_iban(trs.ibanReceiver).add_amount( int(trs.amount ))
         print("Flag is still False after 5 seconds!")
     else:
         print("Flag was set to True before 5 seconds.")
